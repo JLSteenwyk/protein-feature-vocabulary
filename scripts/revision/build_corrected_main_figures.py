@@ -4,6 +4,7 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from pypubfigs import friendly_pal
 from common import ROOT, OUT
 from probe_checkpoint import atomic_json, file_identity
 
@@ -14,41 +15,43 @@ def main():
     inputs = {name: OUT/name for name in ['cross_modal_complete.json', 'go_audit.json',
                                          'go_category_balance.json', 'archived_intervention_uncertainty.json']}
     cross, go, balance, archived = [json.loads(p.read_text()) for p in inputs.values()]
-    plt.rcParams.update({'font.size': 9, 'axes.spines.top': False, 'axes.spines.right': False,
-                         'savefig.dpi': 220})
+    plt.rcParams.update({'font.size': 7.5, 'axes.titlesize': 8.5, 'pdf.fonttype': 42,
+                         'axes.spines.top': False, 'axes.spines.right': False, 'savefig.dpi': 400})
     categories = ['enhanced', 'unclassified', 'suppressed']
-    colors = ['#D55E00', '#777777', '#0072B2']
-    fig, axes = plt.subplots(2, 2, figsize=(9, 7), constrained_layout=True)
+    blue, orange = friendly_pal('ito_seven')[:2]
+    colors = [orange, friendly_pal('bright_seven')[3], blue]
+    fig, axes = plt.subplots(2, 2, figsize=(7, 4.34), constrained_layout=True)
     counts = [cross['category_counts'][c] for c in categories]
     assert sum(counts) == cross['n_active']
     ax = axes[0, 0]
     ax.bar(categories, counts, color=colors)
     for i, n in enumerate(counts):
-        ax.text(i, n+160, f'{n:,}\n({n/cross["n_active"]:.1%})', ha='center', fontsize=9)
-    ax.set(ylabel='Active paired-set coordinates', ylim=(0, 9200), title='A  Paired modality categories')
+        ax.text(i, n+160, f'{n:,}\n({n/cross["n_active"]:.1%})', ha='center', fontsize=7)
+    ax.set(ylabel='Active coordinates', ylim=(0, 9650), title='A  Paired modality categories')
     ax = axes[0, 1]
     active_effects = [r['paired_standardized_difference_ddof0'] for r in cross['per_feature'] if r['active']]
     bins = np.linspace(min(-.3, min(active_effects))-.02, max(.3, max(active_effects))+.02, 120)
     clipped = {}
-    for category, color in zip(categories, colors):
+    for category, color, linestyle in zip(categories, [orange, 'black', blue], ['-', '--', '-.']):
         values = np.array([r['paired_standardized_difference_ddof0'] for r in cross['per_feature']
                            if r['category'] == category])
         clipped[category] = int(np.sum((values < bins[0]) | (values > bins[-1])))
-        ax.hist(values, bins=bins, histtype='step', linewidth=1.5, color=color, label=category)
+        ax.hist(values, bins=bins, histtype='step', linewidth=1.1, linestyle=linestyle,
+                color=color, label=category)
     if any(clipped.values()):
         raise ValueError('Histogram would omit effects; expand bins instead of silently clipping.')
     ax.axvline(-.2, color='black', ls=':', lw=.8); ax.axvline(.2, color='black', ls=':', lw=.8)
     ax.set(yscale='log', xlabel='Mean paired difference / population SD', ylabel='Coordinates (log scale)',
            title='B  Paired effects across 11,704 proteins')
-    ax.legend(fontsize=8)
+    ax.legend(fontsize=6.5, loc='upper right', frameon=False, handlelength=1)
     ax = axes[1, 0]
     cat_go = go['models']['esm3']['categories']
     keys = ['enhanced', 'invariant', 'suppressed']
     medians = [cat_go[k]['median_all_features'] for k in keys]
     ax.bar(categories, medians, color=colors)
     for i, (value, key) in enumerate(zip(medians, keys)):
-        ax.text(i, value+2, f'{value:g}\nn={cat_go[key]["n_features"]:,}', ha='center', fontsize=8)
-    ax.set(ylabel='Median enriched GO terms', ylim=(0, 110), title='C  Sequence-active category members')
+        ax.text(i, value+2, f'{value:g}\nn={cat_go[key]["n_features"]:,}', ha='center', fontsize=7)
+    ax.set(ylabel='Median enriched GO terms', ylim=(0, 118), title='C  Sequence-active category members')
     ax = axes[1, 1]
     matched = balance['outcome']
     values = [matched['median_enhanced'], matched['median_unclassified']]

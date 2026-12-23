@@ -8,40 +8,68 @@ import matplotlib.pyplot as plt
 from common import ROOT, OUT
 
 
+def plot_matching(matching, figs, comparison):
+    from pypubfigs import friendly_pal
+    blue, orange, green = friendly_pal('ito_seven')[:3]
+    plt.rcParams.update({'font.size': 7, 'axes.titlesize': 7.8, 'pdf.fonttype': 42,
+                         'axes.spines.top': False, 'axes.spines.right': False, 'savefig.dpi': 400})
+    fig, axes = plt.subplots(1, 3, figsize=(7, 2.2), width_ratios=[1.05, .82, 1.05], constrained_layout=True)
+    for key, label, color, marker in [('many_to_one', 'Best match', blue, 'o-'),
+                                      ('one_to_one', 'One-to-one', orange, 's--'),
+                                      ('mutual_nearest', 'Mutual', green, '^-.')]:
+        vals = matching[key]['fractions']
+        axes[0].plot([float(k) for k in vals], list(vals.values()), marker, ms=3, lw=1, label=label, color=color)
+    axes[0].set(xlabel='Correlation threshold (strict >)', ylabel='Fraction of sources',
+                title=f"A  All {matching['n_esm3']:,} sources", ylim=(0, 1.025))
+    axes[0].legend(fontsize=6.3, frameon=False)
+    keys = ['many_to_one', 'one_to_one']
+    values = [matching['heldout'][k]['fractions']['0.3'] for k in keys]
+    bars = axes[1].bar([0, 1], values, color=[blue, orange])
+    axes[1].bar_label(bars, labels=[f'{v:.2%}' for v in values], padding=2)
+    axes[1].set(xticks=[0, 1], xticklabels=[f"{label}\nn={matching['heldout'][k]['n_pairs']:,}"
+                for label, k in zip(['Best match','One-to-one'],keys)],
+                ylabel='Fraction with r > 0.3', ylim=(0, 1), title='B  Held-out frozen pairs')
+    if not comparison.get('complete'):
+        raise ValueError('Incomplete all-source search null')
+    panel = axes[2]
+    rows = [comparison[scope]['reselect'][direction] for scope in ('in_sample', 'heldout')
+            for direction in ('esm3_to_esm2', 'esm2_to_esm3')]
+    for i, row in enumerate(rows):
+        obs = row['observed']
+        values = np.array(row['permuted_counts']) / row['sources']
+        if len(values) != 199 or not np.isclose(values.mean(), row['null_mean'], rtol=0, atol=1e-12):
+            raise ValueError('All-source search null count mismatch')
+        # The two held-out permutation means are near zero; label rather than
+        # stretching the scale or dropping the near-zero markers.
+        y = 3 - i
+        panel.plot([values.mean(), obs], [y, y], color='0.65', lw=.9, zorder=1)
+        panel.plot(obs, y, 'o', ms=4, color=blue, label='Observed' if i == 0 else None)
+        panel.plot(values.mean(), y, 's', ms=4, mfc='white', mec='black',
+                   label='Null mean' if i == 0 else None)
+        for value, label, align in [(obs, f'{obs:.2%}', 'center'),
+                                    (values.mean(), format(values.mean(), '.2%' if i < 2 else '.3%'),
+                                     'center' if i < 2 else 'left')]:
+            panel.annotate(label, (value, y), xytext=(0, 4), textcoords='offset points',
+                           ha=align, va='bottom', fontsize=6.3)
+    panel.set(yticks=[3, 2, 1, 0], yticklabels=['All F', 'All R', 'Test F', 'Test R'],
+              xlabel='Best-match fraction, r > 0.3', xlim=(-.045, 1), ylim=(-.4, 4.27),
+              xticks=[0, .25, .5, .75, 1], title='C  Cluster representatives')
+    panel.legend(loc='upper center', ncol=2, columnspacing=.6, handletextpad=.2,
+                 handlelength=1, fontsize=6.3, frameon=False)
+    for ext in ['png', 'pdf']:
+        fig.savefig(figs / f'matching_controls.{ext}')
+    plt.close(fig)
+
 def main():
     dest = ROOT / 'revision'
     figs = dest / 'figures'
     figs.mkdir(exist_ok=True)
     matching = json.loads((OUT / 'matching.json').read_text())
     go = json.loads((OUT / 'go_audit.json').read_text())
+    with plt.rc_context():
+        plot_matching(matching, figs, json.loads((OUT/'matching_stable_nulls.json').read_text()))
     plt.rcParams.update({'font.size': 10, 'axes.spines.top': False,
                          'axes.spines.right': False, 'savefig.dpi': 200})
-    fig, axes = plt.subplots(1, 3, figsize=(13, 4), constrained_layout=True)
-    for key, label, color in [('many_to_one', 'Best match', '#0072B2'),
-                              ('one_to_one', 'One-to-one', '#D55E00'),
-                              ('mutual_nearest', 'Mutual neighbors', '#009E73')]:
-        vals = matching[key]['fractions']
-        axes[0].plot([float(k) for k in vals], list(vals.values()), 'o-', label=label, color=color)
-    axes[0].set(xlabel='Correlation threshold (strict >)', ylabel='Fraction of all source features',
-                title='A  Full evaluation (7,459 sources)', ylim=(0, 1))
-    axes[0].legend(fontsize=8)
-    keys = ['many_to_one', 'one_to_one']
-    axes[1].bar([0, 1], [matching['heldout'][k]['fractions']['0.3'] for k in keys],
-                color=['#0072B2', '#D55E00'])
-    axes[1].set(xticks=[0, 1], xticklabels=['Best match\nn=7,267', 'One-to-one\nn=6,166'],
-                ylabel='Fraction of selected pairs, r > 0.3', ylim=(0, 1),
-                title='B  Frozen pairs on validation clusters')
-    null = matching['search_adjusted_null']
-    values = [v['fractions']['0.3'] for v in null['null_per_permutation']]
-    axes[2].hist(values, bins=12, color='#999999')
-    axes[2].axvline(null['observed_same_subset']['fractions']['0.3'], color='#0072B2', label='Observed subset')
-    axes[2].set(xlabel='Best-match fraction, r > 0.3', ylabel='Permutations', xlim=(0, 1),
-                title='C  Search-adjusted null (512 sources)')
-    axes[2].legend(fontsize=8)
-    for ext in ['png', 'pdf']:
-        fig.savefig(figs / f'matching_controls.{ext}')
-    plt.close(fig)
-
     cats = go['models']['esm3']['categories']
     names = ['enhanced', 'invariant', 'suppressed']
     display_names = ['enhanced', 'unclassified', 'suppressed']
@@ -422,4 +450,14 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--matching-only', action='store_true',
+                        help='Build Figure 2 without any other result or report dependencies')
+    if parser.parse_args().matching_only:
+        folder = ROOT / 'revision/figures'
+        folder.mkdir(parents=True, exist_ok=True)
+        plot_matching(json.loads((OUT / 'matching.json').read_text()), folder,
+                      json.loads((OUT / 'matching_stable_nulls.json').read_text()))
+    else:
+        main()

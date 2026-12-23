@@ -6,6 +6,7 @@ import numpy as np
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
+from pypubfigs import friendly_pal
 from common import ROOT, OUT
 from probe_checkpoint import file_identity, atomic_json
 from build_circuit_report import check_digest
@@ -44,7 +45,9 @@ def main():
         scores = data['scores']
     names = validate_summary(summary, identity, scores)
     counts = np.random.default_rng(summary['bootstrap_seed']).multinomial(100, np.full(100, .01), size=1000)/100
-    colors = {'target': '#202020', 'random': '#0072B2', 'orthogonal': '#009E73', 'decoder': '#D55E00'}
+    palette = friendly_pal('wong_eight')
+    colors = {'target': palette[-1], 'random': palette[4], 'orthogonal': palette[2], 'decoder': palette[5]}
+    symbols = {'Target': 'o-', 'Random': 's--', 'Orthogonal': '^-.', 'Decoder': 'D:'}
     groups, records = {}, []
 
     def append(kind, series, alpha, metrics):
@@ -79,15 +82,16 @@ def main():
         writer = csv.DictWriter(stream, fieldnames=list(records[0]))
         writer.writeheader()
         writer.writerows(records)
-    plt.rcParams.update({'font.size': 9, 'axes.spines.top': False, 'axes.spines.right': False})
-    fig, axes = plt.subplots(2, 3, figsize=(12, 7), constrained_layout=True)
+    plt.rcParams.update({'font.size': 7, 'axes.titlesize': 7.5, 'pdf.fonttype': 42,
+                         'axes.spines.top': False, 'axes.spines.right': False})
+    fig, axes = plt.subplots(2, 3, figsize=(7, 4.24), constrained_layout=True)
     x = np.asarray(STRENGTHS)
 
     def curve(ax, strengths, metric, scale, color, label):
         rows = [strengths[f'{a:g}'][metric] for a in x]
         y = np.array([r['mean'] for r in rows])*scale
         interval = np.array([r['conditional_95_percentile_interval'] for r in rows])*scale
-        ax.plot(x, y, 'o-', color=color, label=label, markersize=3, linewidth=1.2)
+        ax.plot(x, y, symbols[label], color=color, label=label, markersize=2.8, linewidth=1)
         ax.fill_between(x, interval[:, 0], interval[:, 1], color=color, alpha=.12, linewidth=0)
         ax.axhline(0, color='.6', linewidth=.5)
         ax.set_xlabel('Perturbation strength')
@@ -100,25 +104,32 @@ def main():
         for kind, color in colors.items():
             curve(ax, groups[kind], metric, scale, color, kind.title())
         ax.set(title=title, ylabel=ylabel)
-    axes[0, 0].legend(fontsize=8)
+    axes[0, 0].legend(fontsize=6.3, handlelength=1.9, loc='upper left', frameon=False)
     for ax, metric, scale, title, ylabel in [
             (axes[1, 0], 'sequence_kl_normal_to_perturbed', 1, 'D  Paired output contrasts', 'Target - control mean KL'),
-            (axes[1, 1], 'sequence_disagreement', 100, 'E  Paired disagreement contrasts', 'Target - control (percentage points)')]:
+            (axes[1, 1], 'sequence_disagreement', 100, 'E  Paired disagreement', 'Target - control (pp)')]:
         for kind in ('random', 'orthogonal', 'decoder'):
             curve(ax, summary['paired_target_minus_control_mean'][kind], metric, scale, colors[kind], kind.title())
         ax.set(title=title, ylabel=ylabel)
     prevalence = summary['baseline_residue_prevalence']
     labels = list(prevalence)
-    axes[1, 2].bar(range(len(labels)), [prevalence[k]*100 for k in labels],
-                   color=[colors['target']]+[colors['decoder']]*5)
+    values = [prevalence[k]*100 for k in labels]
+    panel = axes[1, 2]
+    panel.bar(range(len(labels)), values, color=[colors['target']]+[colors['decoder']]*5)
+    # The five controls are too small for their heights to be read on the target's scale.
+    for i, value in enumerate(values):
+        panel.annotate(format(value, '.2f' if i == 0 else '.4f'), (i, value),
+                       xytext=(0, 3), textcoords='offset points', ha='center',
+                       va='bottom', fontsize=6.6, rotation=0 if i == 0 else 90)
+    panel.set_ylim(0, 13.5)
     axes[1, 2].set(xticks=range(len(labels)), xticklabels=['Target']+[f'D{i+1}' for i in range(5)],
                    title='F  Baseline activation mismatch', ylabel='Mean positive residues (%)')
     axes[1, 2].text(.98, .97, 'Decoder sets are not\nprevalence matched', transform=axes[1, 2].transAxes,
-                    ha='right', va='top', fontsize=8)
+                    ha='right', va='top', fontsize=6.4)
     outputs = [csv_path]
     for extension in ('png', 'pdf'):
         path = ROOT/'revision/figures'/f'steering_paired_corrected.{extension}'
-        fig.savefig(path, dpi=200)
+        fig.savefig(path, dpi=400)
         outputs.append(path)
     plt.close(fig)
     report = ROOT/'revision/steering_results.md'

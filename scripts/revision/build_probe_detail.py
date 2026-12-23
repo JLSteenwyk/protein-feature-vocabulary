@@ -9,6 +9,7 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
+from pypubfigs import friendly_pal
 
 from common import ROOT, OUT, metrics
 from probe_checkpoint import atomic_json, file_identity
@@ -86,31 +87,34 @@ def main():
         writer = csv.DictWriter(handle, fieldnames=list(rows[0]), delimiter='\t')
         writer.writeheader()
         writer.writerows(rows)
-    plt.rcParams.update({'font.size': 9, 'axes.spines.top': False, 'axes.spines.right': False})
-    fig, axes = plt.subplots(1, 3, figsize=(12, 6), sharey=True, constrained_layout=True)
-    colors = {'esm3': '#0072B2', 'esm2': '#D55E00', 'composition': '#333333'}
+    plt.rcParams.update({'font.size': 8, 'axes.titlesize': 8.5, 'pdf.fonttype': 42,
+                         'axes.spines.top': False, 'axes.spines.right': False})
+    fig, axes = plt.subplots(1, 3, figsize=(8, 5.5), sharey=True, constrained_layout=True)
+    palette = friendly_pal('wong_eight')
+    colors = {'esm3': palette[4], 'esm2': palette[5], 'composition': palette[-1]}
+    shapes = {'esm3': 'o', 'esm2': 's', 'composition': 'D'}
     for row in rows:
         name, model = row['control'], row['model']
-        seed_shift = (int(name[-4:])-2289)*.06 if name[-4:].isdigit() else 0
-        y = group_index(name) + {'esm3': -.16, 'esm2': .16, 'composition': 0}[model] + seed_shift
+        seed_shift = (int(name[-4:])-2289)*.115 if name[-4:].isdigit() else 0
+        y = group_index(name) + {'esm3': -.21, 'esm2': .21, 'composition': 0}[model] + seed_shift
         for ax, key in zip(axes, METRICS):
             point = row[key]
             if key == 'auroc':
                 ax.plot([row['auroc_ci_low'], row['auroc_ci_high']], [y, y], color=colors[model], alpha=.5)
-            ax.plot(point, y, 'o', color=colors[model], markersize=4)
+            ax.plot(point, y, shapes[model], color=colors[model], markersize=3.1)
     for ax, key, title in zip(axes, METRICS, ['A  Pooled AUROC', 'B  Within-protein AUROC', 'C  Average precision']):
-        ax.set(title=title, xlabel=key.replace('_', ' '))
+        ax.set(title=title)
         ax.set_yticks(range(len(GROUPS)), [label for _, label in GROUPS])
         ax.grid(axis='x', alpha=.2)
         ax.axvline(.5 if key != 'average_precision' else report['sample_counts']['test']['prevalence'],
-                   color='#777777', linestyle=':', linewidth=1)
+                   color='black', linestyle=':', linewidth=.8)
     axes[0].set_ylim(len(GROUPS)-.5, -.7)
     for model, color in colors.items():
-        axes[0].plot([], [], 'o', color=color, label=model.upper())
-    axes[0].legend(loc='lower left', fontsize=8)
+        axes[1].plot([], [], shapes[model], color=color, label=model.upper().replace('ESM', 'ESM-'))
+    axes[1].legend(loc='upper center', bbox_to_anchor=(.5, -.1), ncol=3, frameon=False, fontsize=8)
     figure_directory = ROOT/'revision/figures' if directory == OUT.resolve() else directory
     for ext in ['png', 'pdf']:
-        fig.savefig(figure_directory/f'probe_controls_corrected.{ext}', dpi=220)
+        fig.savefig(figure_directory/f'probe_controls_corrected.{ext}', dpi=400)
     plt.close(fig)
     atomic_json(directory/'probe_figure_verification.json', {
         'input': file_identity(source, content=True), 'n_controls': len(rows),

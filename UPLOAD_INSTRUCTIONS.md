@@ -1,5 +1,9 @@
 # Author Upload Instructions
 
+**Historical packaging notes.** These steps predate the compact release.
+For the published data and analysis code, use the
+[Figshare v4 restore instructions](REVISION_ANALYSIS.md#restore-a-working-copy).
+
 1. Wait for UPLOAD_MANIFEST.json to report complete=true and every archive to
    report verified_readback=true. Run `sha256sum -c SHA256SUMS` in the bundle
    directory. Do not upload a partial build or the internal joined package.

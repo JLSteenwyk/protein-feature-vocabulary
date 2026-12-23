@@ -1,8 +1,21 @@
 # Protein Feature Vocabulary
 
-Code and selected inputs for "Structure tokens modulate sparse features of
-protein language models". Repository:
-https://github.com/JLSteenwyk/protein-feature-vocabulary
+Analysis code for **Structure tokens modulate sparse features of protein
+language models**. Start with the [reproduction guide](REVISION_ANALYSIS.md).
+
+- [Figshare v4](https://doi.org/10.6084/m9.figshare.32059860.v4) contains
+  evaluation data, splits, seven SAE checkpoints and all 11,780 archived
+  structure files (100 in the compact archive plus 11,680 in a separate tar).
+  The primary paired analysis used 11,704 structures. The other 76 were
+  recovered separately for a sensitivity analysis.
+- [Figshare v1](https://doi.org/10.6084/m9.figshare.32059860.v1) supplies
+  the original protein summaries, annotation records and training candidates.
+  The [input table](REVISION_ANALYSIS.md#public-v1-plus-v4-matching-go-training-overlap)
+  lists the required file IDs.
+- [Figure 2 and activation overlap](REVISION_ANALYSIS.md#figure-2-and-activating-protein-overlap)
+  describes the [held-out Jaccard analysis](revision/exploratory/activation_overlap/overlap.py).
+  The [plotting code](revision/narrative_review/figures.py) reads regenerated
+  records. The public repository does not include the resulting plots.
 
 Original code is MIT licensed; see LICENSE. Data and project-trained SAE
 checkpoints are shared separately. MIT does not relicense third-party data.
@@ -33,12 +46,12 @@ provenance, not portable filesystem locations.
 
 ## Restore and Test
 
-Verify the supplied SHA256SUMS before extraction. Extract all supplied tar files
-into one new project directory: paths are project-relative and contain no common
-enclosing folder. Do not overwrite an existing research checkout. The outer
-COMPACT_MANIFEST.json lists each member's size and SHA-256 and archive identities.
-Use COMPACT_README.md for the published selection; older upload instructions
-inside the frozen code archive describe a larger, unpublished local bundle.
+Use a fresh checkout and the [restore instructions](REVISION_ANALYSIS.md#restore-a-working-copy).
+**Do not unpack the Figshare code tar over this checkout.** That tar preserves
+the earlier [d3d1884 snapshot](https://github.com/JLSteenwyk/protein-feature-vocabulary/tree/d3d1884216ef74de7f30ac050378312045d78b6b).
+The revision analyses are in Git, not in that tar. Record the Git commit used
+for your run with `git rev-parse HEAD`. The [v4 checksum list](FIGSHARE_V4_SHA256SUMS)
+covers all six Figshare files, including the additional structure archive.
 
 Use Python 3.11 and the scoped dependency files under revision/reproducibility/.
 For CPU tests, install PyTorch from the CPU index, then the tested lock:
@@ -46,7 +59,7 @@ For CPU tests, install PyTorch from the CPU index, then the tested lock:
 ```bash
 python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.6.0+cpu
 python -m pip install -r revision/reproducibility/requirements-cpu-tests-lock.txt
-python -m pytest tests/test_revision_statistics.py tests/test_revision_portability.py tests/test_revision_training_portability.py tests/test_revision_release.py -q --deselect=tests/test_revision_statistics.py::test_journal_conversion_preserves_caption_text_and_author_statements --deselect=tests/test_revision_statistics.py::test_revised_heading_highlighting_against_submitted_baseline --deselect=tests/test_revision_release.py::test_historical_intervention_verifiers_retain_archived_hashes
+python -m pytest tests/test_activation_overlap.py tests/test_revision_statistics.py tests/test_revision_portability.py tests/test_revision_training_portability.py tests/test_revision_release.py -q --deselect=tests/test_revision_statistics.py::test_journal_conversion_preserves_caption_text_and_author_statements --deselect=tests/test_revision_statistics.py::test_revised_heading_highlighting_against_submitted_baseline --deselect=tests/test_revision_release.py::test_historical_intervention_verifiers_retain_archived_hashes
 ```
 
 These three internal integration tests require excluded manuscripts or corrected
@@ -55,7 +68,7 @@ that they ran in the public checkout. Model-dependent tests require external
 weights and the inference environment. Historical paid API scripts are optional;
 do not run them without separately authorizing charges.
 
-## External Models and Archive Identity
+## External Models
 
 Obtain ESM-2 from facebook/esm2_t33_650M_UR50D at revision
 08e4846e537177426273712802403f7ba8261b6c and ESM-3 from biohub/esm3-sm-open-v1
@@ -64,11 +77,3 @@ authorized routes. The ESM-3 historical namespace is EvolutionaryScale.
 Structure-token generation also needs the provider's structure encoder.
 Follow applicable terms. Some historical loaders use unpinned defaults; ensure
 the recorded snapshots are resolved rather than assuming offline mode pins them.
-
-The published compact release is available at
-https://doi.org/10.6084/m9.figshare.32059860.v3 (five files, approximately 0.862 GB).
-Its code archive matches commit d3d1884216ef74de7f30ac050378312045d78b6b;
-subsequent repository documentation updates do not change that frozen snapshot.
-All five public files were SHA-256 verified by download in version 2; version 3
-retains the same file IDs and checksums with the corrected title. Original
-materials, including the training-candidate FASTA, remain in version 1.
